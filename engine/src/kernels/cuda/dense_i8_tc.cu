@@ -6752,7 +6752,9 @@ __global__ void __launch_bounds__(256) dense_i8_tc_k256_cpasync_kernel(
 #endif
 }
 
-#if !defined(__HIPCC__) && STRATA_DENSE_I8_SM80
+// Not gated on STRATA_DENSE_I8_SM80: it is 1 in the host pass and 0 in an sm_61 device pass, so a build for Pascal alone
+// referenced the repack kernels without defining them (LNK2019). dense_i8_tc_w8a8_prepare refuses cards below cc 8.0.
+#if !defined(__HIPCC__)
 namespace {
 // ---- Row-Scaled W8A8 Dense Trunk Verify (mma.sync.m16n8k32, zero inner-loop scale multiplies, cp.async.cg + PDL) ----
 __device__ __forceinline__ void w8a8_cp_async16(void* smem_dst, const void* gmem_src) {
