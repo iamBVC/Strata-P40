@@ -1124,6 +1124,10 @@ if(STRATA_NATIVE_EXPERTS)
     add_executable(q8_gemv_bench src/kernels/q8_gemv_bench.cpp)
     target_include_directories(q8_gemv_bench PRIVATE ${_strata_gpu_include_directories})
     target_link_libraries(q8_gemv_bench PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    # the Tesla P40 Q8_0 kernel against the generic one: every output bit, and microseconds (exit 1 = a bit differs)
+    add_executable(q8_p40_parity EXCLUDE_FROM_ALL src/kernels/q8_p40_parity.cpp)
+    target_include_directories(q8_p40_parity PRIVATE ${_strata_gpu_include_directories})
+    target_link_libraries(q8_p40_parity PRIVATE strata_kernels ${_strata_gpu_runtime_target})
     # EXPDEC (docs/EXPERTDEC.md): the grouped experts' default kernels against STRATA_EXPDEC=1 at T = 1..4, bit for bit
     # and in microseconds, on synthetic blobs read cold from DRAM
     add_executable(expdec_bench EXCLUDE_FROM_ALL src/kernels/expdec_bench.cpp)

@@ -1519,6 +1519,24 @@ bool cur_dev_volta() {
 #endif
 }
 
+// the current device is Pascal GP102 (sm_61, Tesla P40): the coalesced Q8_0 down projection is its default
+bool cur_dev_gp102() {
+#if defined(__HIPCC__)
+    return false;
+#else
+    static int per_dev[64];   // 0 unknown, 1 no, 2 yes
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
+    if (!per_dev[dev]) {
+        int major = 0, minor = 0;
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
+        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
+        per_dev[dev] = major == 6 && minor == 1 ? 2 : 1;
+    }
+    return per_dev[dev] == 2;
+#endif
+}
+
 // The tokens a down kernel may carry in one launch on the current card, and the plain read's tile: the plain read
 // stages n_tok * TILEV floats ((N / 2) on sm_75, N elsewhere), staged two tiles of n_tok * H_TILE.  The shared-memory
 // opt-in is set here once per device (a per-DEVICE setting: a layer split runs these kernels on two cards).
@@ -5940,6 +5958,14 @@ template <int T> void launch_q8_t(const GrMulti& m, float* part, float* ssg, cud
     const bool ts = (ts_env >= 0) ? (ts_env != 0) : hc_q8_sm80_fast();
     const bool pfs = (pfs_env >= 0) ? (pfs_env != 0) : hc_q8_sm80_fast();
     if (stamp_buf) gpu_stamp(stamp_buf, stamp_i0, (void*) st);
+#if !defined(__HIPCC__)
+    // Tesla P40: STRATA_GR_Q8_DOWN_MODE unset = the coalesced down (0.41 -> 0.24 ms per 12 layers, the same bits) without
+    // STRATA_TSUM, which would also move the other Q8_0 GEMVs off their kernels; =0 keeps the plain one
+    static const bool down_unset = [] { const char* v = std::getenv("STRATA_GR_Q8_DOWN_MODE"); return v == nullptr || v[0] == '\0'; }();
+    if (!ts && (down_mode == 2 || down_unset) && cur_dev_gp102()) {
+        gr_down_q8_sm70_v2_kernel<T, 4><<<dim3(LR / (WARPS * 4) + 1, Q8_NKC), THREADS, 0, st>>>(m, part, ssg);
+    } else
+#endif
     if (ts && pfs) launch_down_fast_pfs<T>(m, part, ssg, st);
     else if (ts) {
 #if !defined(__HIPCC__)

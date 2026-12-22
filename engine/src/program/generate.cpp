@@ -9868,8 +9868,12 @@ int main(int argc, char** argv) {
         const strata::core::OnDevice on(st.dev);
         const bool last = i + 1 == stages.size();
         const strata::core::WeightRef* wo_s = st.wt.find("output.weight");
+        // STRATA_PEER_HEAD_SPLIT=1 with STRATA_PEER_HEAD_DEVICE=N: half of the last card's output rows on card N, which
+        // is otherwise idle while the last stage runs (unset = -1 = the whole head on the last card, as before)
+        const char* hp = std::getenv("STRATA_PEER_HEAD_DEVICE");
+        const int head_peer = last && hp != nullptr && hp[0] != '\0' ? std::atoi(hp) : -1;
         if (wo_s == nullptr ||
-            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err))) {
+            (last && !o.native_head_gguf.empty() && !st.head.load(o.native_head_shards, g.n_embd, wo_s->ne1, err, head_peer))) {
             std::fprintf(stderr, "strata generate: layer split, CUDA%d head: %s%s\n", st.dev,
                          wo_s == nullptr ? "output.weight is missing" : err.c_str(),
                          wo_s == nullptr ? "" : vram_free_note().c_str());

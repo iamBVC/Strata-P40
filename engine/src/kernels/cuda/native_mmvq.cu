@@ -3778,6 +3778,10 @@ void wave_launch(const void* weights, const void* x_q8_1, float* y, int n_in, in
 #define STRATA_WAVE_MMVQ(...)
 #endif
 
+#if !defined(__HIPCC__)
+#include "q8_p40.cuh"   // Tesla P40: the dense Q8_0 GEMV with coalesced loads
+#endif
+
 template<typename Weight, int Qi>
 void small_mmvq(const void* weights, const void* x_q8_1, float* y,
                 int n_in, int n_out, int ncols, void* stream) {
@@ -3788,6 +3792,11 @@ void small_mmvq(const void* weights, const void* x_q8_1, float* y,
     validate_pointer(y);
     validate_stream(stream);
     STRATA_WAVE_MMVQ(SmallTraits<Weight, Qi>)
+#if !defined(__HIPCC__)
+    if constexpr (std::is_same_v<Weight, Q80Block>) {
+        if (q8_p40_launch(weights, nullptr, x_q8_1, y, nullptr, n_in, n_out, ncols, stream)) { launch_check(); return; }
+    }
+#endif
     if (ncols > 1) {
         launch_multi<SmallTraits<Weight, Qi>>(weights, x_q8_1, y, n_in, n_out, ncols, stream);
         launch_check();
@@ -6012,6 +6021,7 @@ bool native_mmvq_pair(int ggml_type, const void* w1, const void* w2, const void*
     }
 #endif
 #if !defined(__HIPCC__)
+    if (q8_p40_launch(w1, w2, x_q8_1, y1, y2, n_in, n_out, ncols, stream)) { launch_check(); return true; }
     switch (ncols) {   // the unrolled kernel (q8_v70_on; sm_86 only), bitwise this one
         case 2: if (q8_v70_pair_launch<2>(a, b, x, y1, y2, n_in, n_out, s)) { launch_check(); return true; } break;
         case 3: if (q8_v70_pair_launch<3>(a, b, x, y1, y2, n_in, n_out, s)) { launch_check(); return true; } break;
@@ -6895,6 +6905,13 @@ bool il_pf_default_on(int type, int ncols) {
 }  // namespace
 void native_mmvq_il_tune(int rows) { g_tune_rows = rows; }
 void native_mmvq_il_pf(int pf) { g_il_pf = pf; }
+void native_mmvq_set_q8_p40(int on) {
+#if !defined(__HIPCC__)
+    g_q8_p40_force = on;
+#else
+    (void) on;
+#endif
+}
 bool native_mmvq_set_q8_unroll(int on) {
 #if !defined(__HIPCC__)
     g_q8v_force = on;

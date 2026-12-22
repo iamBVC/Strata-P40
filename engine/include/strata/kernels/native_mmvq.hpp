@@ -220,6 +220,8 @@ void native_mmvq_il_tune(int rows);
 /// tests: the unrolled Q8_0 kernel for 2-4 columns (q8_v70_kernel) forced off (0) / on (1, on the cards that build it: sm_70, sm_86), -1 the default;
 /// true: the current card's calls of its shapes run it now
 bool native_mmvq_set_q8_unroll(int on);
+/// The bench: 0 / 1 = the Tesla P40 Q8_0 kernel (q8_p40.cuh) off / on, -1 = STRATA_Q8_P40 (default on; sm_61 only).
+void native_mmvq_set_q8_p40(int on);
 // Tests and benchmarks: the P1 / P2 kernel variant for every native_mmvq_il call (0: today's kernel, 2-6 as
 // STRATA_MMVQ_IL_PF; -1: the environment).
 void native_mmvq_il_pf(int pf);

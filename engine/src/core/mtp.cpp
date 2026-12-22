@@ -1510,6 +1510,10 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
                 (void) cudaGetLastError();
             }
         }
+        if (!have_vocab && head->is_split()) {   // drafting reads weights() whole
+            err = "mtp: STRATA_PEER_HEAD_SPLIT=1 needs a draft vocabulary (--mtp-draft-vocab)";
+            return false;
+        }
         if (have_vocab) {
             // R9700 L3-resident draft vocab cap (49152 Q4_0 = 54.0 MiB, fits in 64 MiB Infinity Cache!)
             if (strata::core::r9700_q4_draft_active()) {
@@ -1541,7 +1545,9 @@ bool MtpDrafter::bind(const WeightTable& wt, const NativeHead* head, const float
             dvocab_host_.resize((size_t) n_dvocab_);
             std::memcpy(dvocab_host_.data(), raw.data(), raw.size());
             const int head_dev = head->device();
-            if (head_dev >= 0 && head_dev != device_) {
+            if (head->is_split()) {   // STRATA_PEER_HEAD_SPLIT=1: weights() is only the first half of the rows
+                if (!head->gather_rows(dvocab_host_.data(), n_dvocab_, device_, (uint8_t*) dhead_, err)) return false;
+            } else if (head_dev >= 0 && head_dev != device_) {
                 // the main head is on another card (the drafter on the first stage of a layer split, 0.1.44): the rows are
                 // gathered where the head is and the subset copied over once
                 void* tmp = nullptr;
