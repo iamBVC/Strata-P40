@@ -91,7 +91,7 @@ def run(arm, a):
 
     def ask(prompt, n):
         before = len(lines())
-        body = json.dumps({"model": "bench", "messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": n,
+        body = json.dumps({"model": "bench", "messages": [{"role": "user", "content": prompt}], "temperature": a.temperature, "seed": 11, "max_tokens": n,
                            "chat_template_kwargs": {"enable_thinking": False}}).encode()
         r = urllib.request.urlopen(urllib.request.Request(url, body, {"Content-Type": "application/json"}), timeout=300)
         text = json.load(r)["choices"][0]["message"].get("content") or ""
@@ -154,6 +154,7 @@ def main():
     ap.add_argument("--python", default=os.path.join(root, "app", "terminal", ".venv", "Scripts", "python.exe"))
     ap.add_argument("--runs", type=int, default=2); ap.add_argument("--tokens", type=int, default=300)
     ap.add_argument("--prompts", type=lambda s: [int(x) for x in s.split(",") if x], default=[4000, 16000, 32000])
+    ap.add_argument("--temperature", type=float, default=0.0)    # 0 = greedy, the exact-answer comparison
     ap.add_argument("--start-timeout", type=int, default=400)
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
     for text in a.arm:
