@@ -24,7 +24,7 @@ int main() {
     ck(cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev), "cc");
     if (mj != 6 || mn != 1) { std::printf("skipped: sm_%d%d\n", mj, mn); return 77; }
     const int shapes[][2] = {{2048, 8192}, {2048, 4096}, {2048, 512}, {2048, 511}, {2048, 1}, {4096, 2048}, {6144, 2048}, {8192, 256},
-                             {1024, 2050}, {2048, 62102}, {2048, 248320}};
+                             {1024, 2050}, {1280, 2048}, {1792, 511}, {2560, 10240}, {2560, 6144}, {2560, 640}, {6144, 2560}, {2048, 62102}, {2048, 248320}, {2560, 248320}};
     std::mt19937 rng(7);
     int bad = 0;
     cudaStream_t st;

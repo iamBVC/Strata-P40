@@ -395,8 +395,7 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
             {"STRATA_EXP_MODE", "8"},
             {"STRATA_LFUSE", "1"},
             {"STRATA_PLE_COMPACT", "1"},
-            {"STRATA_PASCAL_DP4A", "1"},
-            {"STRATA_DQ_FAST", "1"},
+            {"STRATA_DQ_FAST", "1"},   // (not STRATA_PASCAL_DP4A: its Q4_K kernel rounds differently)
         };
     } else if (ac == NvArchClass::Gb10) {
         // GB10 (NVIDIA DGX Spark, 48 SMs, unified memory, sm_121).

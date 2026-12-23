@@ -197,7 +197,9 @@ inline bool pascal_dp4a_enabled() {
         const char* v = std::getenv("STRATA_PASCAL_DP4A");
         return (v && v[0]) ? (v[0] != '0' ? 1 : 0) : -1;
     }();
-    return env != 0;
+    // Opt-in: one warp sums a whole row here, the exact kernels sum four warps' partials, so the rounding differs - and
+    // this kernel takes 1..4 columns only, so a reply depended on the verify window's size (Q4_K dense matrices)
+    return env == 1;
 }
 
 inline bool launch_pascal_q80(const void* weights, const void* x_q8_1, float* y,

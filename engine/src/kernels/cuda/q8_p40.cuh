@@ -8,7 +8,8 @@
 // Bitwise native_small_mmvq_kernel / native_mmvq_multi_kernel<SmallTraits<Q80Block, 8>, NC, 4, 1>: a thread owns the
 // same two ints (block tid / 4 + 32 it, ints 2 (tid % 4) and + 1), adds the same products in the same order, and the
 // cross-warp sum (warp 0, then 1, 2, 3) and the xor tree are the same.
-// n_in a multiple of 1024 (rows are then 64-byte multiples), weights 8-byte aligned.  STRATA_Q8_P40=0 turns it off.
+// n_in a multiple of 256 from 1024 on (every warp's 8 blocks are whole and 8-byte aligned; 2560 leaves warps 2 and 3
+// idle in the last round, as in the generic kernel), weights 8-byte aligned.  STRATA_Q8_P40=0 turns it off.
 template<int NCOLS, bool PAIR>
 __launch_bounds__(WARPS * WARP, 2)
 __global__ void q8_p40_kernel(const Q80Block* __restrict__ w1, const Q81Block* __restrict__ x, float* __restrict__ y1,
@@ -35,6 +36,7 @@ __global__ void q8_p40_kernel(const Q80Block* __restrict__ w1, const Q81Block* _
 #pragma unroll 1
     for (int it0 = 0; it0 < nb; it0 += 32) {
         const int kb = it0 + 8 * warp;
+        if (kb >= nb) break;
         int v0[ROWS], v1[ROWS];
         float d0[ROWS];
 #pragma unroll
@@ -105,7 +107,7 @@ bool q8_p40_on() {
 
 // one matrix (w2 == nullptr) or two of one shape on one input; false = not this kernel's shape or card
 bool q8_p40_launch(const void* w1, const void* w2, const void* xq, float* y1, float* y2, int n_in, int n_out, int ncols, void* stream) {
-    if (ncols < 1 || ncols > 4 || n_in < 1024 || n_in % 1024 != 0 || n_out <= 0 || !g_multi_exact || !q8_p40_on()) return false;
+    if (ncols < 1 || ncols > 4 || n_in < 1024 || n_in % 256 != 0 || n_out <= 0 || !g_multi_exact || !q8_p40_on()) return false;
     if (((reinterpret_cast<uintptr_t>(w1) | reinterpret_cast<uintptr_t>(w2)) & 7u) != 0) return false;
     const auto* a = static_cast<const Q80Block*>(w1);
     const auto* b = static_cast<const Q80Block*>(w2);
