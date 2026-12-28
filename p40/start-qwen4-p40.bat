@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "STRATA_ENGINE_STALL_S=0"
-title Strata - AtomicChat Qwen4 Uncensored Q4_K_M (4x P40 fork)
+title Strata - Qwen4 35B (4x Tesla P40)
 
 for %%I in ("%~dp0..\..") do set "STRATA_ROOT=%%~fI"
 set "TERMINAL=%STRATA_ROOT%\app\terminal"
