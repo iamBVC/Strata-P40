@@ -1,0 +1,71 @@
+{
+  "exe": "STRATA_ROOT\\out\\engine-p40\\strata.exe",
+  "args": [
+    "--pack",
+    "MODEL_DIR\\Strata-Pack",
+    "--native",
+    "MODEL_DIR\\model-00001-of-00002.gguf",
+    "--native-dense-gguf",
+    "MODEL_DIR\\model.gguf",
+    "--ple-gguf",
+    "MODEL_DIR\\model-00002-of-00002.gguf",
+    "--expert-profile",
+    "MODEL_DIR\\expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "2048",
+    "--vram-reserve-mib",
+    "512",
+    "--kv",
+    "int8",
+    "--vision",
+    "--spec",
+    "3",
+    "--spec-min-p",
+    "0.5",
+    "--max-context",
+    "524288",
+    "--mtp",
+    "MODEL_DIR\\MTP",
+    "--prefill-pipe",
+    "1024",
+    "--pipeline-windows",
+    "2",
+    "--mtp-draft-vocab",
+    "STRATA_ROOT\\strata-p40\\p40\\draft_vocab_it.bin"
+  ],
+  "cwd": "STRATA_ROOT\\app\\terminal",
+  "tokenizer": "MODEL_DIR\\Strata-Pack\\tokenizer",
+  "model_name": "Qwen4-35B-A3B-p40",
+  "arch": "qwen4exp_q4_lite",
+  "log": "MODEL_DIR\\strata.log",
+  "lib_dirs": [
+    "STRATA_ROOT\\out\\engine-p40"
+  ],
+  "host": "127.0.0.1",
+  "port": 8080,
+  "backend": "cuda",
+  "cuda": 12,
+  "gpu": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "layer_split": "12,24,35",
+  "drafting": "on",
+  "vision": {
+    "exe": "STRATA_ROOT\\out\\engine-q4-lite-0.1.77-cuda12-windows\\strata-vision.exe",
+    "mmproj": "MODEL_DIR\\mmproj.gguf",
+    "model": "MODEL_DIR\\model-00001-of-00002.gguf",
+    "gpu": false,
+    "max_tokens": 300
+  },
+  "engine_silence_s": 0,
+  "env": {
+    "STRATA_PIPELINE_LAZY_CHAIN": "1",
+    "STRATA_PEER_HEAD_SPLIT": "1",
+    "STRATA_PEER_HEAD_DEVICE": "1"
+  }
+}

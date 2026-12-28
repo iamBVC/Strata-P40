@@ -127,3 +127,6 @@ node_modules/
 
 # scratch folder of local audit scripts (never committed)
 _tmp_audit/
+
+# local configs (copies of p40/*.example.json with real paths)
+p40/strata-*-p40.json
