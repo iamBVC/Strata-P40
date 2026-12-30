@@ -1263,6 +1263,20 @@ struct GlimmerVision::Impl {
             ptr = owned_bufs.back().data();
         }
         r.data = ptr;
+        // The patch embedding is read as F32.  Some converters store it as F16: widen it here (exact).
+        if (r.qtype == 1 && name.rfind("v.patch_embd.weight", 0) == 0) {
+            size_t count = 1;
+            for (uint64_t d : ti->dims) count *= static_cast<size_t>(d);
+            std::vector<uint8_t> wide(count * sizeof(float));
+            if (count > static_cast<size_t>(std::numeric_limits<int>::max()) ||
+                !dequant_row(1, ptr, reinterpret_cast<float*>(wide.data()), static_cast<int>(count))) {
+                throw std::runtime_error("mmproj could not widen F16 tensor: " + name);
+            }
+            owned_bufs.push_back(std::move(wide));
+            r.data = owned_bufs.back().data();
+            r.qtype = 0;
+            r.row_bytes = static_cast<size_t>(r.n_in) * sizeof(float);
+        }
         return r;
     }
 

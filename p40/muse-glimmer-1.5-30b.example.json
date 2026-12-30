@@ -1,0 +1,54 @@
+{
+  "exe": "STRATA_ROOT\\out\\engine-p40-glimmer\\strata-glimmer.exe",
+  "args": [
+    "--model",
+    "MODEL_DIR\\model.gguf",
+    "--ctx",
+    "131072",
+    "--parallel",
+    "1",
+    "--kv",
+    "auto",
+    "--gpus",
+    "2",
+    "--tp",
+    "1",
+    "--draft-k",
+    "4",
+    "--draft",
+    "MODEL_DIR\\dflash.gguf",
+    "--mmproj",
+    "MODEL_DIR\\mmproj.gguf",
+    "--vision-mode",
+    "gpu"
+  ],
+  "cwd": "STRATA_ROOT\\app\\terminal",
+  "tokenizer": "MODEL_DIR\\tokenizer",
+  "model_name": "Muse-Glimmer-1.5-30B-p40",
+  "arch": "muse-glimmer",
+  "family": "glimmer",
+  "log": "MODEL_DIR\\strata-glimmer.log",
+  "lib_dirs": [
+    "STRATA_ROOT\\out\\engine-p40-glimmer"
+  ],
+  "host": "127.0.0.1",
+  "port": 8080,
+  "backend": "cuda",
+  "cuda": 12,
+  "gpu": [
+    0,
+    1
+  ],
+  "gpu_order": "as_given",
+  "gpus_asked": true,
+  "drafting": "dflash2",
+  "glimmer_mmproj": "MODEL_DIR\\mmproj.gguf",
+  "glimmer_vision_device": "gpu",
+  "glimmer_draft": "MODEL_DIR\\dflash.gguf",
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 64
+  },
+  "engine_silence_s": 0
+}

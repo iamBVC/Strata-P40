@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -2236,7 +2237,8 @@ static void test_kernel_cpu_reference_parity(const TempDir& tmp, const cudaDevic
             CHECK_TRUE(w.x_f16_fmt == ActBufFormat::MxFp8 || w.x_f16_fmt == ActBufFormat::NvFp4Lt ||
                            w.x_f16_fmt == ActBufFormat::Fp8 || w.x_f16_fmt == ActBufFormat::Bf16 ||
                            w.x_f16_fmt == ActBufFormat::Fp16 || w.x_f16_fmt == ActBufFormat::Fp16Scaled ||
-                           w.x_f16_fmt == ActBufFormat::Int8Row,
+                           w.x_f16_fmt == ActBufFormat::Int8Row ||
+                           (w.sm_major == 6 && w.x_f16_fmt == ActBufFormat::Invalid),   // Pascal: DP4A, no FP16 copy of x
                        "Expected ActBufFormat::MxFp8, NvFp4Lt, Fp8, Bf16, Fp16, Fp16Scaled, or Int8Row after Q4_K T=32");
             check_matmul_parity(f_q4k, h_x32, d_y.download(), 32, N, K, 0.6, 0.12, "ActBufFormat Q4_K T=32");
 
@@ -3958,6 +3960,99 @@ static void test_dp4a_t16_and_pp_parity(const cudaDeviceProp& prop) {
     std::printf("[PASS] test_dp4a_t16_and_pp_parity\n");
 }
 
+static void test_p40_t16_parity(const cudaDeviceProp& prop) {
+    if (prop.major != 6 || prop.minor != 1) {
+        std::printf("[SKIP] test_p40_t16_parity (sm_61 only)\n");
+        return;
+    }
+    SplitMix64 rng(0x40404040ULL);
+    for (int qt : {8, 12, 13, 14}) {
+        for (int K : {256, 768}) {
+            for (int N : {5, 257, 1061}) {
+                const auto w_bytes = make_valid_quant_bytes(qt, K, N, rng);
+                const auto w_ref = cpu_dequant_mat_all(qt, w_bytes, N, K);
+                DeviceBuf<uint8_t> d_w(w_bytes.size());
+                d_w.upload(w_bytes);
+                for (int T : {1, 2, 4, 5, 8, 9, 16, 17, 33}) {
+                    std::vector<float> h_x(static_cast<size_t>(T) * K);
+                    for (float& v : h_x) v = rng.uniform(-0.6f, 0.6f);
+                    DeviceBuf<float> d_x(h_x.size()), d_y(static_cast<size_t>(T) * N);
+                    DeviceBuf<uint8_t> d_q8(static_cast<size_t>(T) * (K / 32) * sizeof(kern::Q81BlockRaw));
+                    d_x.upload(h_x);
+                    glimmer_quantize_q8_1(d_x.ptr, d_q8.ptr, K, T, nullptr);
+                    // the exact product of the dequantized weights and the quantized activations
+                    GLIMMER_CUDA_CHECK(cudaDeviceSynchronize());
+                    std::vector<kern::Q81BlockRaw> h_q8(static_cast<size_t>(T) * (K / 32));
+                    GLIMMER_CUDA_CHECK(cudaMemcpy(h_q8.data(), d_q8.ptr, h_q8.size() * sizeof(kern::Q81BlockRaw), cudaMemcpyDeviceToHost));
+                    const auto xq = cpu_dequant_q8_1_mat(h_q8, T, K);
+                    std::vector<float> g(static_cast<size_t>(T) * N);
+                    float top = 0.0f;   // the largest sum of magnitudes: what float rounding is relative to
+                    for (int t = 0; t < T; ++t) {
+                        for (int r = 0; r < N; ++r) {
+                            double a = 0.0, m = 0.0;
+                            for (int c = 0; c < K; ++c) {
+                                const double v = static_cast<double>(w_ref[static_cast<size_t>(r) * K + c]) * xq[static_cast<size_t>(t) * K + c];
+                                a += v;
+                                m += std::fabs(v);
+                            }
+                            g[static_cast<size_t>(t) * N + r] = static_cast<float>(a);
+                            top = std::max(top, static_cast<float>(m));
+                        }
+                    }
+                    for (int narrow = 0; narrow < 2; ++narrow) {
+                        d_y.poison_nan();
+                        CHECK_TRUE(p40::launch(qt, d_w.ptr, d_q8.ptr, d_y.ptr, K, N, T, nullptr, narrow), "p40::launch returned false");
+                        GLIMMER_CUDA_CHECK(cudaGetLastError());
+                        GLIMMER_CUDA_CHECK(cudaDeviceSynchronize());
+                        const auto y = d_y.download();
+                        const std::string tag = "p40_t16 qt=" + std::to_string(qt) + " K=" + std::to_string(K) + " N=" +
+                                                std::to_string(N) + " T=" + std::to_string(T) + " narrow=" + std::to_string(narrow);
+                        const float tol = 2e-6f * top;
+                        for (size_t i = 0; i < y.size(); ++i)
+                            CHECK_TRUE(std::fabs(y[i] - g[i]) <= tol, tag + ": " + std::to_string(y[i]) + " vs " + std::to_string(g[i]));
+                        check_matmul_parity(w_ref, h_x, y, T, N, K, 1.0, 0.05, tag.c_str());
+                    }
+                }
+            }
+        }
+    }
+    // speed on the model's shapes: portable, whole tokens a group, tokens divided
+    for (int qt : {8, 12, 13, 14}) {
+        for (int N : {512, 2048, 4096, 9984}) {
+            constexpr int K = 6656;
+            const auto w_bytes = make_valid_quant_bytes(qt, K, N, rng);
+            DeviceBuf<uint8_t> d_w(w_bytes.size());
+            d_w.upload(w_bytes);
+            for (int T : {1, 8, 16}) {
+                std::vector<float> h_x(static_cast<size_t>(T) * K, 0.25f);
+                DeviceBuf<float> d_x(h_x.size()), d_y(static_cast<size_t>(T) * N);
+                DeviceBuf<uint8_t> d_q8(static_cast<size_t>(T) * (K / 32) * sizeof(kern::Q81BlockRaw));
+                d_x.upload(h_x);
+                glimmer_quantize_q8_1(d_x.ptr, d_q8.ptr, K, T, nullptr);
+                double gbs[4] = {};
+                for (int which = 0; which < 4; ++which) {
+                    if (which == 3 && qt != 12) break;
+                    auto run = [&] {
+                        if (which == 0) glimmer_gemv_q8_1(qt, d_w.ptr, d_q8.ptr, d_y.ptr, K, N, T, nullptr);
+                        else if (which == 3) dp4a_sm61::launch_dp4a_t16_q4k(d_w.ptr, d_q8.ptr, d_y.ptr, K, N, T, nullptr);
+                        else p40::launch(qt, d_w.ptr, d_q8.ptr, d_y.ptr, K, N, T, nullptr, which - 1);
+                    };
+                    for (int i = 0; i < 10; ++i) run();
+                    GLIMMER_CUDA_CHECK(cudaDeviceSynchronize());
+                    const auto t0 = std::chrono::steady_clock::now();
+                    for (int i = 0; i < 100; ++i) run();
+                    GLIMMER_CUDA_CHECK(cudaDeviceSynchronize());
+                    const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 100;
+                    gbs[which] = static_cast<double>(w_bytes.size()) / s / 1e9;
+                }
+                std::printf("  qt=%d N=%d T=%d GB/s: portable %.0f, p40 %.0f, p40 narrow %.0f, dp4a_t16 %.0f\n",
+                            qt, N, T, gbs[0], gbs[1], gbs[2], gbs[3]);
+            }
+        }
+    }
+    std::printf("[PASS] test_p40_t16_parity\n");
+}
+
 static void test_kv_flash_fp32_prefill_causal_isolation(const cudaDeviceProp& prop) {
     constexpr int n_head = 32, n_kv = 2, head_dim = 128;
     const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
@@ -5227,6 +5322,7 @@ int main(int argc, char** argv) {
         run_if("test_segmented_kv_prefill", [&]() { test_segmented_kv_prefill(prop); });
         run_if("test_gather_embed_superblock", [&]() { test_gather_embed_superblock(); });
         run_if("test_dp4a_t16_and_pp_parity", [&]() { test_dp4a_t16_and_pp_parity(prop); });
+        run_if("test_p40_t16_parity", [&]() { test_p40_t16_parity(prop); });
         run_if("test_kv_flash_fp32_prefill_causal_isolation", [&]() { test_kv_flash_fp32_prefill_causal_isolation(prop); });
         run_if("test_swa_causal_leak_and_wraparound", [&]() { test_swa_causal_leak_and_wraparound(tmp); });
         run_if("test_prefix_eviction_and_loader", [&]() { test_prefix_eviction_and_loader(tmp); });
