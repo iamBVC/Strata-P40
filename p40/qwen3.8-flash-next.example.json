@@ -65,6 +65,7 @@
   "env": {
     "STRATA_PIPELINE_LAZY_CHAIN": "1",
     "STRATA_PEER_HEAD_SPLIT": "1",
-    "STRATA_PEER_HEAD_DEVICE": "1"
+    "STRATA_PEER_HEAD_DEVICE": "1",
+    "STRATA_PEER_NO_P2P": "0"
   }
 }

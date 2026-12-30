@@ -20,6 +20,9 @@ The last row gains nothing: with thinking off the server adds a presence penalty
 - A faster Q8_0 hyper-connection down projection on sm_61. `STRATA_GR_Q8_DOWN_MODE=0` turns it off.
 - The output head can be split with an idle card in a layer split: `STRATA_PEER_HEAD_SPLIT=1` and
   `STRATA_PEER_HEAD_DEVICE=N`. Drafting then needs `--mtp-draft-vocab`.
+- The configs set `STRATA_PEER_NO_P2P=0`. Since 0.2.45 Strata turns direct card-to-card copies off on Pascal, because some
+  consumer and mining cards on risers stall or corrupt them; the split output head needs them. Checked on 4x P40 without
+  NVLink: replies identical. Remove the line if your cards hang or answer differently.
 - `STRATA_PASCAL_DP4A` is off by default on sm_61. Its Q4_K kernel rounds differently, so Qwen3.8 replies depended on the
   verify window's size.
 - Tuned settings: overlapping windows across the cards, lazy drafts, 1-2K prompt chunks and an Italian draft vocabulary
